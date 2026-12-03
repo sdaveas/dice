@@ -377,9 +377,19 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSetting
 
 /* ---------- sound ---------- */
 // ponytail: synthesised clatter, no asset to ship or license.
-let actx;
+let actx, apTimer;
+// iOS mutes Web Audio with the ring/silent switch unless the page claims playback,
+// so grab the session for the length of the rattle and hand it back after.
+function soundSession() {
+  if (!('audioSession' in navigator)) return;
+  try { navigator.audioSession.type = 'playback'; } catch {}
+  clearTimeout(apTimer);
+  apTimer = setTimeout(() => { try { navigator.audioSession.type = 'auto'; } catch {} }, 1500);
+}
+
 function clatter() {
   if (!settings.sound) return;
+  soundSession();
   actx ||= new (window.AudioContext || window.webkitAudioContext)();
   if (actx.state === 'suspended') actx.resume();
   const t0 = actx.currentTime;
