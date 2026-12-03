@@ -150,14 +150,25 @@
     flex-wrap: wrap;
     justify-content: center;
     align-items: baseline;
-    gap: 0 13px;
+    gap: 0 20px;
   }
   #dice .v {
+    position: relative;
     font: 400 var(--fs, 76px)/1 "VT323", monospace;
     letter-spacing: .02em;
     color: var(--dim);
     font-variant-numeric: tabular-nums;
     transition: color .2s ease;
+  }
+  /* hairline between dice, centred in the flex gap */
+  #dice .v:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    right: -10px;
+    top: 14%;
+    bottom: 14%;
+    width: 1px;
+    background: var(--line);
   }
   #dice.done .v { color: var(--text); }
   #dice .v.crit { color: var(--good); }
