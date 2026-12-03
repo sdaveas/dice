@@ -205,19 +205,79 @@
   #roll:active { transform: scale(.99); }
   #roll[disabled] { opacity: .5; pointer-events: none; }
 
-  #shake {
+  /* ---- settings ---- */
+  #gear {
     all: unset;
-    display: block;
-    margin: -8px auto 0;
+    position: fixed;
+    top: calc(10px + env(safe-area-inset-top));
+    right: 10px;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
     cursor: pointer;
-    font-size: 11px;
-    letter-spacing: .12em;
-    color: #4e5a66;
-    border-bottom: 1px solid #2b333d;
-    padding-bottom: 2px;
+    color: var(--dim);
+    border: 1px solid transparent;
+    border-radius: 9px;
+    transition: color .15s ease, border-color .15s ease;
   }
-  #shake:hover { color: var(--text); }
-  #shake[hidden] { display: none; }
+  #gear:hover, #gear[aria-expanded="true"] { color: var(--text); border-color: var(--line); }
+
+  #settings {
+    position: fixed;
+    top: calc(52px + env(safe-area-inset-top));
+    right: 10px;
+    width: 216px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 5px;
+    display: grid;
+    gap: 1px;
+    box-shadow: 0 18px 40px -20px #000;
+    z-index: 20;
+    animation: drop .16s ease-out;
+  }
+  #settings[hidden] { display: none; }
+  #settings label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 8px;
+    font-size: 12px;
+    color: var(--text);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  #settings label:hover { background: #171d25; }
+  .sw {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+    flex: none;
+    width: 32px;
+    height: 18px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: #0b0d10;
+    position: relative;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  .sw::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #5a6672;
+    transition: transform .15s ease, background .15s ease;
+  }
+  .sw:checked { background: #2a2114; border-color: var(--accent); }
+  .sw:checked::after { transform: translateX(14px); background: var(--accent); }
 
   /* ---- footer (same as order.br3.space) ---- */
   footer {
@@ -255,8 +315,19 @@
   </output>
 
   <button id="roll" type="button">roll</button>
-  <button id="shake" type="button" hidden>enable shake to roll</button>
 </main>
+
+<button id="gear" type="button" aria-label="settings" aria-expanded="false" aria-controls="settings">
+  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+    <path d="M3 7h6M15 7h6M3 17h10M19 17h2"/>
+    <circle cx="12" cy="7" r="2.6"/>
+    <circle cx="16" cy="17" r="2.6"/>
+  </svg>
+</button>
+<section id="settings" hidden>
+  <label for="opt-shake">shake to roll <input type="checkbox" class="sw" id="opt-shake"></label>
+  <label for="opt-sound">sound <input type="checkbox" class="sw" id="opt-sound"></label>
+</section>
 
 <footer>
   <div>not responsible for natural 1s</div>
@@ -279,7 +350,56 @@ const SIDES = [4, 6, 8, 10, 12, 20, 100];
 const MAX_N = 20;
 const $ = id => document.getElementById(id);
 const rowsEl = $('rows'), diceEl = $('dice'), noteEl = $('note');
-const rollBtn = $('roll'), shakeBtn = $('shake');
+const rollBtn = $('roll');
+const gearBtn = $('gear'), settingsEl = $('settings');
+const optShake = $('opt-shake'), optSound = $('opt-sound');
+
+/* ---------- settings ---------- */
+const settings = (() => {
+  try { return { shake: true, sound: true, ...JSON.parse(localStorage.getItem('dice.settings') || '{}') }; }
+  catch { return { shake: true, sound: true }; }
+})();
+const saveSettings = () => { try { localStorage.setItem('dice.settings', JSON.stringify(settings)); } catch {} };
+
+function closeSettings() {
+  settingsEl.hidden = true;
+  gearBtn.setAttribute('aria-expanded', 'false');
+}
+gearBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  settingsEl.hidden = !settingsEl.hidden;
+  gearBtn.setAttribute('aria-expanded', String(!settingsEl.hidden));
+});
+document.addEventListener('click', e => {
+  if (!settingsEl.hidden && !settingsEl.contains(e.target)) closeSettings();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+
+/* ---------- sound ---------- */
+// ponytail: synthesised clatter, no asset to ship or license.
+let actx;
+function clatter() {
+  if (!settings.sound) return;
+  actx ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  const t0 = actx.currentTime;
+  for (let i = 0; i < 10; i++) {
+    const len = Math.floor(actx.sampleRate * 0.045);
+    const buf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let j = 0; j < len; j++) d[j] = (Math.random() * 2 - 1) * (1 - j / len) ** 4;
+    const src = actx.createBufferSource();
+    src.buffer = buf;
+    const f = actx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1200 + Math.random() * 2400;
+    f.Q.value = 1.1;
+    const g = actx.createGain();
+    g.gain.value = 0.34 * (1 - i / 13);
+    src.connect(f).connect(g).connect(actx.destination);
+    src.start(t0 + i * 0.048 + Math.random() * 0.015);
+  }
+}
 
 let rows = load() || [{ sides: 20, n: 1 }];
 
@@ -369,6 +489,7 @@ function roll() {
   noteEl.textContent = 'rolling';
   diceEl.replaceChildren(...diceGroups(res, false));
   rollBtn.disabled = true;
+  clatter();
 
   const spin = setInterval(() => {
     diceEl.querySelectorAll('.v').forEach(v => v.textContent = 1 + Math.floor(Math.random() * 20));
@@ -393,7 +514,8 @@ $('add').addEventListener('click', () => { rows.push({ sides: 6, n: 1 }); render
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') {
-    if (document.activeElement?.tagName === 'BUTTON') return;
+    if (['BUTTON', 'INPUT'].includes(document.activeElement?.tagName)) return;
+    if (!settingsEl.hidden) return;
     e.preventDefault();
     roll();
   }
@@ -401,7 +523,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- shake to roll ---------- */
 // ponytail: one motion listener with a magnitude delta; no gyro maths, no library.
-let lastMag = 0, lastShake = 0;
+let lastMag = 0, lastShake = 0, motionOn = false;
 
 function onMotion(e) {
   const a = e.accelerationIncludingGravity;
@@ -415,21 +537,41 @@ function onMotion(e) {
   }
 }
 
-async function enableShake() {
-  if (typeof DeviceMotionEvent?.requestPermission === 'function') {
-    try {
-      if (await DeviceMotionEvent.requestPermission() !== 'granted') return;
-    } catch { return; }
+async function applyShake() {
+  if (settings.shake === motionOn) return true;
+  if (settings.shake) {
+    if (!('DeviceMotionEvent' in window)) return false;
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      try { if (await DeviceMotionEvent.requestPermission() !== 'granted') return false; }
+      catch { return false; }
+    }
+    window.addEventListener('devicemotion', onMotion);
+    motionOn = true;
+  } else {
+    window.removeEventListener('devicemotion', onMotion);
+    motionOn = false;
   }
-  window.addEventListener('devicemotion', onMotion);
-  shakeBtn.hidden = true;
+  return true;
 }
 
-if ('DeviceMotionEvent' in window) {
-  if (typeof DeviceMotionEvent.requestPermission !== 'function') enableShake();
-  else if (matchMedia('(pointer: coarse)').matches) shakeBtn.hidden = false;
-}
-shakeBtn.addEventListener('click', enableShake);
+optShake.checked = settings.shake;
+optSound.checked = settings.sound;
+
+optShake.addEventListener('change', async () => {
+  settings.shake = optShake.checked;
+  if (!(await applyShake())) { settings.shake = false; optShake.checked = false; }
+  saveSettings();
+});
+optSound.addEventListener('change', () => {
+  settings.sound = optSound.checked;
+  saveSettings();
+  if (settings.sound) clatter();
+});
+
+// iOS refuses motion permission outside a gesture, so an unarmed toggle falls back to off.
+applyShake().then(ok => {
+  if (!ok) { settings.shake = false; optShake.checked = false; saveSettings(); }
+});
 
 render();
 
