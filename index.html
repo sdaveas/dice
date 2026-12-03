@@ -26,7 +26,8 @@
     --good: #4fd98a;
     --bad: #ff5b52;
   }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* touch-action kills the double-tap zoom, pinch still works */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   /* the white strip under iOS Safari was the unpainted html canvas */
   html { min-height: 100%; background: var(--bg); }
   body {
