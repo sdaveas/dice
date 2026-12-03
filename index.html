@@ -301,6 +301,42 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
+
+  /* ---- nat 20 / nat 1 ---- */
+  #flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 5;
+  }
+  #flash.on-good {
+    background: radial-gradient(62% 42% at 50% 44%, #4fd98a33, transparent 70%);
+    animation: flash .9s ease-out;
+  }
+  #flash.on-bad {
+    background: radial-gradient(62% 42% at 50% 44%, #ff5b5238, transparent 70%);
+    animation: flash .9s ease-out;
+  }
+  @keyframes flash {
+    0% { opacity: 0; }
+    12% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  #dice.pop { animation: pop .55s cubic-bezier(.2,1.7,.4,1); }
+  @keyframes pop {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.14); }
+    100% { transform: scale(1); }
+  }
+  #dice.wobble { animation: wobble .7s ease-out; }
+  @keyframes wobble {
+    0%, 100% { transform: translateX(0); }
+    15% { transform: translateX(-7px) rotate(-1.5deg); }
+    35% { transform: translateX(6px) rotate(1.5deg); }
+    55% { transform: translateX(-4px); }
+    75% { transform: translateX(3px); }
+  }
 </style>
 
 <main>
@@ -316,6 +352,7 @@
 
   <button id="roll" type="button">roll</button>
 </main>
+<div id="flash"></div>
 
 <button id="gear" type="button" aria-label="settings" aria-expanded="false" aria-controls="settings">
   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
@@ -409,6 +446,65 @@ function clatter() {
     src.connect(f).connect(g).connect(actx.destination);
     src.start(t0 + i * 0.048 + Math.random() * 0.015);
   }
+}
+
+function tone(freq, at, dur, type = 'triangle', vol = 0.16, bendTo) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, at);
+  if (bendTo) o.frequency.exponentialRampToValueAtTime(bendTo, at + dur);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g).connect(actx.destination);
+  o.start(at);
+  o.stop(at + dur + 0.05);
+}
+
+// nat 20: a short rising ta-da
+function flourish() {
+  if (!settings.sound) return;
+  soundSession();
+  actx ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  const t = actx.currentTime + 0.02;
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, t + i * 0.085, i === 3 ? 0.55 : 0.16, 'triangle', 0.15));
+  tone(261.63, t, 0.7, 'sine', 0.09);
+}
+
+// nat 1: womp womp womppp
+function womp() {
+  if (!settings.sound) return;
+  soundSession();
+  actx ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  const t = actx.currentTime + 0.02;
+  const notes = [[349.23, 0.17], [329.63, 0.17], [293.66, 0.17], [261.63, 0.6]];
+  notes.forEach(([f, dur], i) => {
+    const at = t + i * 0.18;
+    const o = actx.createOscillator(), lp = actx.createBiquadFilter(), g = actx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f, at);
+    if (i === notes.length - 1) o.frequency.exponentialRampToValueAtTime(f * 0.78, at + dur);
+    lp.type = 'lowpass';
+    lp.frequency.value = 900;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(0.13, at + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(lp).connect(g).connect(actx.destination);
+    o.start(at);
+    o.stop(at + dur + 0.05);
+  });
+}
+
+function celebrate(kind) {
+  const f = $('flash');
+  f.className = '';
+  diceEl.classList.remove('pop', 'wobble');
+  void f.offsetWidth;
+  f.className = 'on-' + kind;
+  diceEl.classList.add(kind === 'good' ? 'pop' : 'wobble');
+  kind === 'good' ? flourish() : womp();
 }
 
 let rows = load() || [{ sides: 20, n: 1 }];
@@ -516,6 +612,10 @@ function roll() {
     else if (single && res[0].sides === 20 && total === 1) noteEl.textContent = 'natural 1';
     else if (single) noteEl.textContent = `d${res[0].sides}`;
     else noteEl.innerHTML = `${res.map(r => r.n === 1 ? `d${r.sides}` : `${r.n}d${r.sides}`).join(' + ')} <b>sum ${total}</b>`;
+
+    const crit = res.some(r => r.sides === 20 && r.vals.includes(20));
+    const fumble = !crit && res.some(r => r.sides === 20 && r.vals.includes(1));
+    if (crit || fumble) celebrate(crit ? 'good' : 'bad');
   }, 550);
 }
 
