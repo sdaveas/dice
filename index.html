@@ -356,10 +356,10 @@ const optShake = $('opt-shake'), optSound = $('opt-sound');
 
 /* ---------- settings ---------- */
 const settings = (() => {
-  try { return { shake: true, sound: true, ...JSON.parse(localStorage.getItem('dice.settings') || '{}') }; }
+  try { return { shake: true, sound: true, ...JSON.parse(localStorage.getItem('dice.settings.v2') || '{}') }; }
   catch { return { shake: true, sound: true }; }
 })();
-const saveSettings = () => { try { localStorage.setItem('dice.settings', JSON.stringify(settings)); } catch {} };
+const saveSettings = () => { try { localStorage.setItem('dice.settings.v2', JSON.stringify(settings)); } catch {} };
 
 function closeSettings() {
   settingsEl.hidden = true;
