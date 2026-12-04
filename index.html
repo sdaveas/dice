@@ -109,6 +109,23 @@
     padding-left: .42em;
   }
 
+  /* ---- expression ---- */
+  #expr {
+    width: 100%;
+    font: inherit;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+    text-align: center;
+    letter-spacing: .08em;
+    transition: border-color .12s ease;
+  }
+  #expr::placeholder { color: var(--dim); }
+  #expr:focus { outline: none; border-color: var(--line-hi); }
+  #expr[aria-invalid="true"] { border-color: var(--bad); }
+
   /* ---- dice rows ---- */
   #rows { display: grid; gap: 10px; }
 
@@ -414,6 +431,9 @@
 <main>
   <h1>roll</h1>
 
+  <input id="expr" type="text" inputmode="text" enterkeyhint="go" autocomplete="off"
+         autocapitalize="off" spellcheck="false" placeholder="2d6 + 3d12" aria-label="dice expression">
+
   <section id="rows" aria-label="dice to roll"></section>
   <button id="add" type="button">+ add dice</button>
 
@@ -465,7 +485,7 @@
 const SIDES = [4, 6, 8, 10, 12, 20, 100];
 const MAX_N = 20;
 const $ = id => document.getElementById(id);
-const rowsEl = $('rows'), diceEl = $('dice'), noteEl = $('note');
+const rowsEl = $('rows'), diceEl = $('dice'), noteEl = $('note'), exprEl = $('expr');
 const rollBtn = $('roll');
 const gearBtn = $('gear'), settingsEl = $('settings');
 const optShake = $('opt-shake'), optSound = $('opt-sound');
@@ -599,9 +619,32 @@ function save() {
   try { localStorage.setItem('dice.v1', JSON.stringify(rows)); } catch {}
 }
 
+/* ---------- expression ---------- */
+function formatExpr(list) {
+  return list.map(r => r.n === 1 ? `d${r.sides}` : `${r.n}d${r.sides}`).join(' + ');
+}
+
+// "2d6 + 3d12", "1d20", "d8" and loose spacing all work; anything else is rejected.
+function parseExpr(text) {
+  const str = text.trim().toLowerCase().replace(/\s+/g, '');
+  if (!str) return null;
+  const out = [];
+  for (const term of str.split('+')) {
+    const m = term.match(/^(\d*)d(\d+)$/);
+    if (!m) return null;
+    const n = m[1] === '' ? 1 : Number(m[1]);
+    const sides = Number(m[2]);
+    if (n < 1 || n > MAX_N || !SIDES.includes(sides)) return null;
+    out.push({ sides, n });
+  }
+  return out;
+}
+
 /* ---------- rendering ---------- */
 function render() {
   rowsEl.replaceChildren(...rows.map((r, i) => rowEl(r, i)));
+  exprEl.value = formatExpr(rows);
+  exprEl.removeAttribute('aria-invalid');
   save();
 }
 
@@ -665,6 +708,19 @@ function diceGroups(res, settle) {
 }
 
 function roll() {
+  const typed = exprEl.value.trim();
+  if (typed && typed.replace(/\s+/g, '') !== formatExpr(rows).replace(/\s+/g, '')) {
+    const parsed = parseExpr(typed);
+    if (!parsed) {
+      exprEl.setAttribute('aria-invalid', 'true');
+      noteEl.textContent = 'try 2d6 + 3d12';
+      return;
+    }
+    rows = parsed;
+    render();
+  }
+  exprEl.removeAttribute('aria-invalid');
+
   const res = rows.map(r => ({ ...r, vals: Array.from({ length: r.n }, () => rollOne(r.sides)) }));
   const total = res.reduce((a, r) => a + r.vals.reduce((x, y) => x + y, 0), 0);
   const count = res.reduce((a, r) => a + r.n, 0);
@@ -700,6 +756,11 @@ function roll() {
 
 rollBtn.addEventListener('click', roll);
 $('add').addEventListener('click', () => { rows.push({ sides: 6, n: 1 }); render(); });
+
+exprEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); roll(); }
+});
+exprEl.addEventListener('input', () => exprEl.removeAttribute('aria-invalid'));
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') {
@@ -789,6 +850,12 @@ if (new URL(location.href).searchParams.has('selftest')) {
     const vals = Array.from({ length: 400 }, () => rollOne(s));
     A(Math.min(...vals) >= 1 && Math.max(...vals) <= s && new Set(vals).size > s / 2, `d${s} stays in 1..${s}`);
   }
+  A(JSON.stringify(parseExpr('2d6 + 3d12')) === '[{"sides":6,"n":2},{"sides":12,"n":3}]', 'parses 2d6 + 3d12');
+  A(JSON.stringify(parseExpr('D8')) === '[{"sides":8,"n":1}]', 'bare d8 means one die');
+  A(parseExpr('2d7') === null, 'rejects unsupported dice');
+  A(parseExpr('21d6') === null, 'rejects more than 20 dice');
+  A(parseExpr('2d6 + 3') === null, 'rejects non-dice terms');
+  A(formatExpr([{ sides: 6, n: 2 }, { sides: 12, n: 3 }]) === '2d6 + 3d12', 'formats an expression');
   A(JSON.stringify(rows) === '[{"sides":20,"n":1}]' || rows.length > 0, 'default config loads');
   A(['light', 'dark'].includes(document.documentElement.dataset.theme), 'theme resolves to light or dark');
   const r = document.querySelector('.row').getBoundingClientRect();
