@@ -8,6 +8,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="dice">
 <link rel="manifest" href="manifest.webmanifest">
+<script>
+  // ponytail: inline so the very first paint is already the right theme
+  try {
+    const t = JSON.parse(localStorage.getItem('dice.settings.v2') || '{}').theme || 'auto';
+    document.documentElement.dataset.theme =
+      t === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
+  } catch {}
+</script>
 <link rel="apple-touch-icon" href="icon.svg">
 <title>dice</title>
 <meta name="description" content="A minimal dice roller for tabletop games. Pick your dice, shake your phone, roll.">
@@ -25,6 +33,51 @@
     --accent: #f0a83c;
     --good: #4fd98a;
     --bad: #ff5b52;
+    /* derived surfaces, so a theme is a variable swap and not a rewrite */
+    --glow: #151b23;
+    --raise: #171d25;
+    --raise2: #1d2530;
+    --line-hi: #4a5563;
+    --edge-bad: #4a2626;
+    --btn-1: #1a2129;
+    --btn-2: #12171d;
+    --sheen: #ffffff0a;
+    --accent-wash: #2a2114;
+    --knob: #5a6672;
+    --text-2: #aab5c1;
+    --foot: #46515c;
+    --foot-hi: #c3ccd6;
+    --shadow: #000;
+    --flash-good: #4fd98a33;
+    --flash-bad: #ff5b5238;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #f5f2ec;
+    --panel: #fdfbf7;
+    --text: #191c20;
+    --dim: #6e7783;
+    --line: #ddd6c9;
+    --accent: #a8640a;
+    --good: #17804b;
+    --bad: #c2382e;
+    --glow: #ffffff;
+    --raise: #efeade;
+    --raise2: #e7e1d3;
+    --line-hi: #b5ac9b;
+    --edge-bad: #e8b4af;
+    --btn-1: #ffffff;
+    --btn-2: #f0ebe1;
+    --sheen: #00000008;
+    --accent-wash: #f7e6c8;
+    --knob: #9aa3ad;
+    --text-2: #4b525c;
+    --foot: #8d877b;
+    --foot-hi: #33383f;
+    --shadow: #0000001f;
+    --flash-good: #17804b2e;
+    --flash-bad: #c2382e2e;
+    color-scheme: light;
   }
   /* touch-action kills the double-tap zoom, pinch still works */
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -33,7 +86,7 @@
   body {
     margin: 0;
     padding: calc(28px + env(safe-area-inset-top)) 18px calc(80px + env(safe-area-inset-bottom));
-    background: radial-gradient(120% 80% at 50% 0%, #151b23 0%, var(--bg) 62%) no-repeat var(--bg);
+    background: radial-gradient(120% 80% at 50% 0%, var(--glow) 0%, var(--bg) 62%) no-repeat var(--bg);
     color: var(--text);
     font: 14px/1.4 "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     display: flex;
@@ -60,8 +113,7 @@
   #rows { display: grid; gap: 10px; }
 
   .row {
-    display: grid;
-    grid-template-columns: 1fr 1fr 30px;
+    display: flex;
     gap: 10px;
     align-items: stretch;
     animation: drop .22s ease-out;
@@ -69,6 +121,8 @@
   @keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
 
   .step {
+    flex: 1 1 0;
+    min-width: 0;
     display: grid;
     grid-template-rows: 20px 1fr 20px;
     border: 1px solid var(--line);
@@ -86,8 +140,8 @@
     line-height: 1;
     transition: color .12s ease, background .12s ease;
   }
-  .step button:hover { color: var(--text); background: #171d25; }
-  .step button:active { background: #1d2530; }
+  .step button:hover { color: var(--text); background: var(--raise); }
+  .step button:active { background: var(--raise2); }
   .step .val {
     display: flex;
     align-items: center;
@@ -102,6 +156,8 @@
 
   .row .x {
     all: unset;
+    flex: none;
+    width: 30px;
     display: grid;
     place-items: center;
     cursor: pointer;
@@ -112,8 +168,8 @@
     font-size: 14px;
     transition: color .12s ease, border-color .12s ease;
   }
-  .row .x:hover { color: var(--bad); border-color: #4a2626; }
-  .row .x[hidden] { visibility: hidden; }
+  .row .x:hover { color: var(--bad); border-color: var(--edge-bad); }
+  .row .x[hidden] { display: none; }
 
   #add {
     all: unset;
@@ -127,7 +183,7 @@
     letter-spacing: .16em;
     transition: color .12s ease, border-color .12s ease;
   }
-  #add:hover { color: var(--text); border-color: #39434f; }
+  #add:hover { color: var(--text); border-color: var(--line-hi); }
 
   /* ---- result ---- */
   #out {
@@ -181,7 +237,7 @@
     100% { transform: translate(-1px, 1px) rotate(-.2deg); }
   }
   #note { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
-  #note b { color: #aab5c1; font-weight: 600; letter-spacing: .06em; }
+  #note b { color: var(--text-2); font-weight: 600; letter-spacing: .06em; }
 
   /* ---- roll ---- */
   #roll {
@@ -192,16 +248,16 @@
     padding: 16px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: linear-gradient(#1a2129, #12171d);
+    background: linear-gradient(var(--btn-1), var(--btn-2));
     color: var(--text);
     font-size: 13px;
     letter-spacing: .38em;
     text-indent: .38em;
     text-transform: uppercase;
-    box-shadow: inset 0 1px 0 #ffffff0a;
+    box-shadow: inset 0 1px 0 var(--sheen);
     transition: border-color .15s ease, color .15s ease, transform .12s ease;
   }
-  #roll:hover { border-color: #4a5563; color: var(--accent); }
+  #roll:hover { border-color: var(--line-hi); color: var(--accent); }
   #roll:active { transform: scale(.99); }
   #roll[disabled] { opacity: .5; pointer-events: none; }
 
@@ -234,7 +290,7 @@
     padding: 5px;
     display: grid;
     gap: 1px;
-    box-shadow: 0 18px 40px -20px #000;
+    box-shadow: 0 18px 40px -20px var(--shadow);
     z-index: 20;
     animation: drop .16s ease-out;
   }
@@ -250,7 +306,7 @@
     border-radius: 6px;
     cursor: pointer;
   }
-  #settings label:hover { background: #171d25; }
+  #settings label:hover { background: var(--raise); }
   .sw {
     appearance: none;
     -webkit-appearance: none;
@@ -260,7 +316,7 @@
     height: 18px;
     border-radius: 9px;
     border: 1px solid var(--line);
-    background: #0b0d10;
+    background: var(--bg);
     position: relative;
     cursor: pointer;
     transition: background .15s ease, border-color .15s ease;
@@ -273,11 +329,27 @@
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: #5a6672;
+    background: var(--knob);
     transition: transform .15s ease, background .15s ease;
   }
-  .sw:checked { background: #2a2114; border-color: var(--accent); }
+  .sw:checked { background: var(--accent-wash); border-color: var(--accent); }
   .sw:checked::after { transform: translateX(14px); background: var(--accent); }
+  select.sel {
+    flex: none;
+    font: inherit;
+    font-size: 12px;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 3px 6px;
+    cursor: pointer;
+  }
+  /* shake only exists on touch hardware */
+  #settings .touch-only { display: none; }
+  @media (hover: none) and (pointer: coarse) {
+    #settings .touch-only { display: flex; }
+  }
 
   /* ---- footer (same as order.br3.space) ---- */
   footer {
@@ -287,7 +359,7 @@
     right: 0;
     text-align: center;
     font-size: 10.5px;
-    color: #46515c;
+    color: var(--foot);
     line-height: 1.9;
     pointer-events: none;
   }
@@ -296,7 +368,7 @@
   footer .credit { display: flex; align-items: center; justify-content: center; gap: 7px; }
   footer .sep { opacity: .4; }
   footer .ic { display: inline-flex; opacity: .8; transition: opacity .15s ease, color .15s ease; }
-  footer .ic:hover { opacity: 1; color: #c3ccd6; }
+  footer .ic:hover { opacity: 1; color: var(--foot-hi); }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -311,11 +383,11 @@
     z-index: 5;
   }
   #flash.on-good {
-    background: radial-gradient(62% 42% at 50% 44%, #4fd98a33, transparent 70%);
+    background: radial-gradient(62% 42% at 50% 44%, var(--flash-good), transparent 70%);
     animation: flash .9s ease-out;
   }
   #flash.on-bad {
-    background: radial-gradient(62% 42% at 50% 44%, #ff5b5238, transparent 70%);
+    background: radial-gradient(62% 42% at 50% 44%, var(--flash-bad), transparent 70%);
     animation: flash .9s ease-out;
   }
   @keyframes flash {
@@ -362,8 +434,15 @@
   </svg>
 </button>
 <section id="settings" hidden>
-  <label for="opt-shake">shake to roll <input type="checkbox" class="sw" id="opt-shake"></label>
+  <label for="opt-shake" class="touch-only">shake to roll <input type="checkbox" class="sw" id="opt-shake"></label>
   <label for="opt-sound">sound <input type="checkbox" class="sw" id="opt-sound"></label>
+  <label for="opt-theme">theme
+    <select class="sel" id="opt-theme">
+      <option value="auto">auto</option>
+      <option value="light">light</option>
+      <option value="dark">dark</option>
+    </select>
+  </label>
 </section>
 
 <footer>
@@ -393,8 +472,8 @@ const optShake = $('opt-shake'), optSound = $('opt-sound');
 
 /* ---------- settings ---------- */
 const settings = (() => {
-  try { return { shake: true, sound: true, ...JSON.parse(localStorage.getItem('dice.settings.v2') || '{}') }; }
-  catch { return { shake: true, sound: true }; }
+  try { return { shake: true, sound: true, theme: 'auto', ...JSON.parse(localStorage.getItem('dice.settings.v2') || '{}') }; }
+  catch { return { shake: true, sound: true, theme: 'auto' }; }
 })();
 const saveSettings = () => { try { localStorage.setItem('dice.settings.v2', JSON.stringify(settings)); } catch {} };
 
@@ -672,6 +751,24 @@ optShake.addEventListener('change', async () => {
   if (!(await applyShake())) { settings.shake = false; optShake.checked = false; }
   saveSettings();
 });
+/* ---------- theme ---------- */
+const optTheme = $('opt-theme');
+const lightQuery = matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  const t = settings.theme === 'auto' ? (lightQuery.matches ? 'light' : 'dark') : settings.theme;
+  document.documentElement.dataset.theme = t;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = t === 'light' ? '#f5f2ec' : '#0b0d10';
+}
+optTheme.value = settings.theme;
+optTheme.addEventListener('change', () => {
+  settings.theme = optTheme.value;
+  saveSettings();
+  applyTheme();
+});
+lightQuery.addEventListener('change', () => { if (settings.theme === 'auto') applyTheme(); });
+applyTheme();
+
 optSound.addEventListener('change', () => {
   settings.sound = optSound.checked;
   saveSettings();
@@ -693,6 +790,10 @@ if (new URL(location.href).searchParams.has('selftest')) {
     A(Math.min(...vals) >= 1 && Math.max(...vals) <= s && new Set(vals).size > s / 2, `d${s} stays in 1..${s}`);
   }
   A(JSON.stringify(rows) === '[{"sides":20,"n":1}]' || rows.length > 0, 'default config loads');
+  A(['light', 'dark'].includes(document.documentElement.dataset.theme), 'theme resolves to light or dark');
+  const r = document.querySelector('.row').getBoundingClientRect();
+  const b = $('roll').getBoundingClientRect();
+  A(Math.abs(r.left - b.left) < .5 && Math.abs(r.right - b.right) < .5, 'row edges match the roll button');
 }
 </script>
 </html>
