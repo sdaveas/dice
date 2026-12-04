@@ -126,6 +126,32 @@
   #expr:focus { outline: none; border-color: var(--line-hi); }
   #expr[aria-invalid="true"] { border-color: var(--bad); }
 
+  #expr-wrap { position: relative; }
+  /* invisible copy of the text, only used to line the ghost + up with its end */
+  #expr-mirror {
+    position: absolute;
+    inset: 0;
+    padding: 12px;
+    border: 1px solid transparent;
+    text-align: center;
+    white-space: pre;
+    overflow: hidden;
+    pointer-events: none;
+    letter-spacing: .08em;
+    color: transparent;
+  }
+  #expr-ghost {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--dim);
+    opacity: .55;
+    letter-spacing: .08em;
+    transition: opacity .12s ease;
+  }
+  #expr-ghost[hidden] { display: none; }
+
   /* ---- dice rows ---- */
   #rows { display: grid; gap: 10px; }
 
@@ -431,8 +457,12 @@
 <main>
   <h1>roll</h1>
 
-  <input id="expr" type="text" inputmode="text" enterkeyhint="go" autocomplete="off"
-         autocapitalize="off" spellcheck="false" placeholder="2d6 + 3d12" aria-label="dice expression">
+  <div id="expr-wrap">
+    <div id="expr-mirror" aria-hidden="true"><span id="expr-mirror-text"></span></div>
+    <span id="expr-ghost" aria-hidden="true" hidden>+</span>
+    <input id="expr" type="text" inputmode="text" enterkeyhint="go" autocomplete="off"
+           autocapitalize="off" spellcheck="false" placeholder="2d6 + 3d12" aria-label="dice expression">
+  </div>
 
   <section id="rows" aria-label="dice to roll"></section>
   <button id="add" type="button">+ add dice</button>
@@ -486,6 +516,7 @@ const SIDES = [4, 6, 8, 10, 12, 20, 100];
 const MAX_N = 20;
 const $ = id => document.getElementById(id);
 const rowsEl = $('rows'), diceEl = $('dice'), noteEl = $('note'), exprEl = $('expr');
+const exprWrap = $('expr-wrap'), exprGhost = $('expr-ghost'), exprMirror = $('expr-mirror-text');
 const rollBtn = $('roll');
 const gearBtn = $('gear'), settingsEl = $('settings');
 const optShake = $('opt-shake'), optSound = $('opt-sound');
@@ -640,11 +671,50 @@ function parseExpr(text) {
   return out;
 }
 
+// Split a typed string into terms so "2d63d12" reads as ["2d6", "3d12"].
+// A term that already looks finished ends as soon as the next die can begin.
+function splitExpr(text) {
+  const str = text.toLowerCase().replace(/\s+/g, ' ').trim();
+  const terms = [];
+  let cur = '';
+  for (const ch of str) {
+    if (ch === ' ' || ch === '+') {
+      if (cur) { terms.push(cur); cur = ''; }
+      continue;
+    }
+    if (cur && /^(\d*)d(\d+)$/.test(cur) && /[0-9d]/.test(ch)) {
+      const next = (cur + ch).match(/^(\d*)d(\d+)$/);
+      if (!next || !SIDES.includes(Number(next[2]))) {
+        terms.push(cur);
+        cur = '';
+      }
+    }
+    cur += ch;
+  }
+  if (cur) terms.push(cur);
+  return terms;
+}
+
+const autoFormatExpr = text => splitExpr(text).join(' + ');
+
+// The ghost + sits just past the last complete term until the next one is typed.
+function updateGhost() {
+  const text = exprEl.value;
+  exprGhost.hidden = !parseExpr(text);
+  if (exprGhost.hidden) return;
+  exprMirror.textContent = text;
+  const wrapBox = exprWrap.getBoundingClientRect();
+  const textBox = exprMirror.getBoundingClientRect();
+  if (textBox.width > exprEl.clientWidth - 24) { exprGhost.hidden = true; return; }
+  exprGhost.style.left = (textBox.right - wrapBox.left + 4) + 'px';
+}
+
 /* ---------- rendering ---------- */
 function render() {
   rowsEl.replaceChildren(...rows.map((r, i) => rowEl(r, i)));
   exprEl.value = formatExpr(rows);
   exprEl.removeAttribute('aria-invalid');
+  updateGhost();
   save();
 }
 
@@ -760,7 +830,28 @@ $('add').addEventListener('click', () => { rows.push({ sides: 6, n: 1 }); render
 exprEl.addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); roll(); }
 });
-exprEl.addEventListener('input', () => exprEl.removeAttribute('aria-invalid'));
+exprEl.addEventListener('input', () => {
+  const before = exprEl.value;
+  const caret = exprEl.selectionStart ?? before.length;
+  const after = autoFormatExpr(before);
+  if (after !== before) {
+    const meaningful = (before.slice(0, caret).match(/[0-9d]/gi) || []).length;
+    exprEl.value = after;
+    let idx = after.length;
+    if (meaningful === 0) idx = 0;
+    else {
+      let seen = 0;
+      for (let i = 0; i < after.length; i++) {
+        if (/[0-9d]/.test(after[i]) && ++seen === meaningful) { idx = i + 1; break; }
+      }
+    }
+    exprEl.setSelectionRange(idx, idx);
+  }
+  exprEl.removeAttribute('aria-invalid');
+  updateGhost();
+});
+addEventListener('resize', updateGhost);
+if (document.fonts) document.fonts.ready.then(updateGhost);
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') {
@@ -856,6 +947,10 @@ if (new URL(location.href).searchParams.has('selftest')) {
   A(parseExpr('21d6') === null, 'rejects more than 20 dice');
   A(parseExpr('2d6 + 3') === null, 'rejects non-dice terms');
   A(formatExpr([{ sides: 6, n: 2 }, { sides: 12, n: 3 }]) === '2d6 + 3d12', 'formats an expression');
+  A(autoFormatExpr('2d63d12') === '2d6 + 3d12', 'auto-inserts + between adjacent entries');
+  A(autoFormatExpr('2d6 +') === '2d6', 'drops a trailing + once an entry is gone');
+  A(autoFormatExpr('1d100d6') === '1d100 + d6', 'keeps a valid d100 together');
+  A(!exprGhost.hidden && exprGhost.textContent === '+', 'shows the ghost + after a complete entry');
   A(JSON.stringify(rows) === '[{"sides":20,"n":1}]' || rows.length > 0, 'default config loads');
   A(['light', 'dark'].includes(document.documentElement.dataset.theme), 'theme resolves to light or dark');
   const r = document.querySelector('.row').getBoundingClientRect();
