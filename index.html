@@ -512,7 +512,7 @@
 </footer>
 
 <script>
-const SIDES = [4, 6, 8, 10, 12, 20, 100];
+const SIDES = [2, 3, 4, 6, 8, 10, 12, 20, 100];
 const MAX_N = 20;
 const $ = id => document.getElementById(id);
 const rowsEl = $('rows'), diceEl = $('dice'), noteEl = $('note'), exprEl = $('expr');
@@ -943,6 +943,8 @@ if (new URL(location.href).searchParams.has('selftest')) {
   }
   A(JSON.stringify(parseExpr('2d6 + 3d12')) === '[{"sides":6,"n":2},{"sides":12,"n":3}]', 'parses 2d6 + 3d12');
   A(JSON.stringify(parseExpr('D8')) === '[{"sides":8,"n":1}]', 'bare d8 means one die');
+  A(JSON.stringify(parseExpr('d2')) === '[{"sides":2,"n":1}]', 'parses d2');
+  A(JSON.stringify(parseExpr('2d3')) === '[{"sides":3,"n":2}]', 'parses d3');
   A(parseExpr('2d7') === null, 'rejects unsupported dice');
   A(parseExpr('21d6') === null, 'rejects more than 20 dice');
   A(parseExpr('2d6 + 3') === null, 'rejects non-dice terms');
