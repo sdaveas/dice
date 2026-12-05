@@ -2,6 +2,6 @@
 
 A minimal retro dice roller for tabletop games. Pick your dice, hit roll — or shake your phone.
 
-![dice app preview](preview.gif)
+Live here: https://dice.br3.space
 
-https://dice.br3.space
+![dice app preview](preview.gif)
