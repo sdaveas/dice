@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 export default async (page) => {
   const base = page.url().split('?')[0];
   const failures = [];
@@ -27,4 +29,14 @@ export default async (page) => {
   await page.locator('#expr').pressSequentially('d2 + d3');
   await page.press('#expr', 'Enter');
   await page.waitForSelector('#dice.done');
+
+  // The README preview asset exists, is referenced, and is a real GIF.
+  const assert = (ok, msg) => { if (!ok) throw new Error('FAIL ' + msg); };
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert(/!\[[^\]]*\]\(preview\.gif\)/.test(readme), 'README embeds preview.gif');
+  const gif = readFileSync(new URL('../preview.gif', import.meta.url));
+  assert(gif.toString('ascii', 0, 6) === 'GIF89a', 'preview.gif is a GIF');
+  assert(gif.readUInt16LE(6) > 0 && gif.readUInt16LE(8) > 0, 'preview.gif has dimensions');
+  assert(gif.length > 10_000, 'preview.gif has content');
+  assert(gif[gif.length - 1] === 0x3b, 'preview.gif ends cleanly');
 };
